@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recycle Scanner ♻️</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; background-color: #f4fdf4; color: #333; padding: 20px;}
+        button { padding: 15px 30px; font-size: 18px; background-color: #4CAF50; color: white; border: none; border-radius: 8px; cursor: pointer; margin-bottom: 20px;}
+        button:hover { background-color: #45a049; }
+        #webcam-container canvas { border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); margin-top: 10px;}
+        #result-card { margin-top: 20px; padding: 20px; background: white; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); display: inline-block; min-width: 300px; }
+        .item-name { font-size: 24px; font-weight: bold; color: #2E7D32; }
+        .instructions { font-size: 18px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>Smart Recycling Scanner ♻️</h1>
+    <p>Hold an item up to the camera to see how to dispose of it!</p>
+    
+    <button type="button" onclick="init()">Start Scanner</button>
+    
+    <div id="webcam-container"></div>
+    
+    <div id="result-card">
+        <div id="label-container" class="item-name">Waiting for item...</div>
+        <div id="instructions-container" class="instructions"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script type="text/javascript">
+        const URL = "https://teachablemachine.withgoogle.com/models/HZlst-LDR/";
+
+        let model, webcam, labelContainer, instructionsContainer, maxPredictions;
+
+        async function init() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            // Load the model
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            // Set up the webcam
+            const flip = true; 
+            webcam = new tmImage.Webcam(400, 400, flip); 
+            await webcam.setup(); 
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // Append webcam to the HTML
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+            instructionsContainer = document.getElementById("instructions-container");
+        }
+
+        async function loop() {
+            webcam.update(); 
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            // Predict what is in front of the webcam
+            const prediction = await model.predict(webcam.canvas);
+            
+            // Find the prediction with the highest probability
+            let highestProb = 0;
+            let bestPrediction = "";
+
+            for (let i = 0; i < maxPredictions; i++) {
+                if (prediction[i].probability > highestProb) {
+                    highestProb = prediction[i].probability;
+                    bestPrediction = prediction[i].className;
+                }
+            }
+
+            // Only update if the model is relatively confident (> 60%)
+            if (highestProb > 0.60) {
+                labelContainer.innerHTML = "Detected: " + bestPrediction;
+                provideInstructions(bestPrediction);
+            }
+        }
+
+        // Add custom instructions based on the class detected
+        function provideInstructions(itemName) {
+            let advice = "";
+            
+            // Change these cases to match EXACTLY what you named your classes in Teachable Machine
+            switch(itemName.toLowerCase()) {
+                case "plastic":
+                    advice = "Rinse out any liquids. Recycle in the blue bin.";
+                    break;
+                case "metal":
+                    advice = "Empty the can. Do not crush. Recycle in the blue bin.";
+                    break;
+                case "paper":
+                    advice = "Keep dry. Break down cardboard boxes flat.";
+                    break;
+                case "landfill":
+                    advice = "This cannot be recycled. Throw it in the regular trash bin.";
+                    break;
+                case "background":
+                    labelContainer.innerHTML = "Looking for trash...";
+                    advice = "";
+                    break;
+                default:
+                    advice = "Checking database...";
+            }
+            instructionsContainer.innerHTML = advice;
+        }
+    </script>
+</body>
+</html>
